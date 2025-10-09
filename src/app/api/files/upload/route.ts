@@ -6,7 +6,11 @@ import { eq, and, or } from 'drizzle-orm';
 import { uploadFileToR2, generateFileKey } from '@/lib/r2';
 import { validateFile, sanitizeFilename } from '@/lib/validation';
 
-const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
+// Configure runtime for large file uploads
+export const runtime = 'nodejs';
+export const maxDuration = 300; // 5 minutes
+
+const MAX_FILE_SIZE = 2 * 1024 * 1024 * 1024; // 2GB
 
 export async function POST(request: NextRequest) {
   try {

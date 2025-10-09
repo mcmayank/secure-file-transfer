@@ -22,10 +22,10 @@ const DANGEROUS_EXTENSIONS = [
 ];
 
 export function validateFile(file: File): { isValid: boolean; error?: string } {
-  const maxSize = 100 * 1024 * 1024; // 100MB
+  const maxSize = 2 * 1024 * 1024 * 1024; // 2GB
   
   if (file.size > maxSize) {
-    return { isValid: false, error: 'File size exceeds 100MB limit' };
+    return { isValid: false, error: 'File size exceeds 2GB limit' };
   }
 
   if (file.size === 0) {

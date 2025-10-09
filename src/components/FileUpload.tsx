@@ -10,38 +10,71 @@ interface FileUploadProps {
 export default function FileUpload({ projectId }: FileUploadProps) {
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [currentFileName, setCurrentFileName] = useState('');
   const router = useRouter();
 
   const handleFiles = async (files: FileList) => {
     if (files.length === 0) return;
 
     setUploading(true);
+    setUploadProgress(0);
     
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        setCurrentFileName(file.name);
+        
+        // Check file size before uploading
+        const maxSize = 2 * 1024 * 1024 * 1024; // 2GB
+        if (file.size > maxSize) {
+          throw new Error(`File "${file.name}" exceeds 2GB limit`);
+        }
         
         const formData = new FormData();
         formData.append('file', file);
         formData.append('projectId', projectId);
 
-        const response = await fetch('/api/files/upload', {
-          method: 'POST',
-          body: formData,
+        // Create XMLHttpRequest for progress tracking
+        const xhr = new XMLHttpRequest();
+        
+        // Promise wrapper for XMLHttpRequest
+        const uploadPromise = new Promise<void>((resolve, reject) => {
+          xhr.upload.addEventListener('progress', (event) => {
+            if (event.lengthComputable) {
+              const percentComplete = Math.round((event.loaded / event.total) * 100);
+              setUploadProgress(percentComplete);
+            }
+          });
+
+          xhr.addEventListener('load', () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve();
+            } else {
+              reject(new Error(`Upload failed: ${xhr.statusText}`));
+            }
+          });
+
+          xhr.addEventListener('error', () => {
+            reject(new Error('Upload failed: Network error'));
+          });
+
+          xhr.open('POST', '/api/files/upload');
+          xhr.send(formData);
         });
 
-        if (!response.ok) {
-          const error = await response.text();
-          throw new Error(error);
-        }
+        await uploadPromise;
+        setUploadProgress(100);
       }
 
       router.refresh();
     } catch (error) {
       console.error('Upload error:', error);
-      alert('Failed to upload file(s). Please try again.');
+      alert(`Failed to upload file(s): ${error instanceof Error ? error.message : 'Please try again.'}`);
     } finally {
       setUploading(false);
+      setUploadProgress(0);
+      setCurrentFileName('');
     }
   };
 
@@ -106,8 +139,23 @@ export default function FileUpload({ projectId }: FileUploadProps) {
         </div>
         
         <p className="text-xl font-semibold text-foreground mb-3">
-          {uploading ? 'Uploading files...' : 'Drop files here or click to browse'}
+          {uploading ? `Uploading ${currentFileName}...` : 'Drop files here or click to browse'}
         </p>
+        
+        {uploading && (
+          <div className="mb-4">
+            <div className="flex justify-between text-sm text-foreground/70 mb-2">
+              <span>Progress</span>
+              <span>{uploadProgress}%</span>
+            </div>
+            <div className="w-full bg-foreground/20 rounded-full h-2">
+              <div 
+                className="bg-primary h-2 rounded-full transition-all duration-300 ease-out"
+                style={{ width: `${uploadProgress}%` }}
+              ></div>
+            </div>
+          </div>
+        )}
         
         <p className="text-sm text-foreground/70 mb-6">
           Files will expire automatically after 24 hours for security
@@ -162,7 +210,7 @@ export default function FileUpload({ projectId }: FileUploadProps) {
             <svg className="w-4 h-4 mr-2 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            Maximum file size: 100MB
+            Maximum file size: 2GB
           </div>
           <div className="flex items-center">
             <svg className="w-4 h-4 mr-2 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">

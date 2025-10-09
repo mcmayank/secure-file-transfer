@@ -5,6 +5,10 @@ import { files, projects } from '@/lib/db/schema';
 import { eq, and, or, gt } from 'drizzle-orm';
 import { getPresignedDownloadUrl } from '@/lib/r2';
 
+// Configure runtime for large file downloads
+export const runtime = 'nodejs';
+export const maxDuration = 300; // 5 minutes
+
 interface DownloadRouteParams {
   params: Promise<{ id: string }>;
 }
