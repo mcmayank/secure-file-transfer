@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { files, projects } from '@/lib/db/schema';
+import { files, projects, projectMembers } from '@/lib/db/schema';
 import { eq, and, or, gt } from 'drizzle-orm';
 import { getPresignedDownloadUrl } from '@/lib/r2';
 
@@ -27,7 +27,11 @@ export async function GET(
         gt(files.expiresAt, new Date())
       ),
       with: {
-        project: true,
+        project: {
+          with: {
+            members: true,
+          },
+        },
       },
     });
 
@@ -35,9 +39,11 @@ export async function GET(
       return new NextResponse('File not found or expired', { status: 404 });
     }
 
+    // Check if user has access to the project (admin, creator, original client, or member)
     const hasAccess = user.role === 'admin' ||
       file.project.clientId === user.id ||
-      file.project.createdBy === user.id;
+      file.project.createdBy === user.id ||
+      file.project.members.some(member => member.userId === user.id);
 
     if (!hasAccess) {
       return new NextResponse('Access denied', { status: 403 });

@@ -1,12 +1,13 @@
 import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { projects, files } from '@/lib/db/schema';
-import { eq, and, or, gt } from 'drizzle-orm';
+import { projects, files, projectMembers, users } from '@/lib/db/schema';
+import { eq, and, or, gt, inArray } from 'drizzle-orm';
 import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import { UserButton } from '@clerk/nextjs';
 import FileUpload from '@/components/FileUpload';
 import FileList from '@/components/FileList';
+import ProjectMembersManager from '@/components/ProjectMembersManager';
 
 interface ProjectPageProps {
   params: Promise<{ id: string }>;
@@ -20,16 +21,17 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
     redirect('/sign-in');
   }
 
+  // First, get the project
   const project = await db.query.projects.findFirst({
-    where: and(
-      eq(projects.id, id),
-      user.role === 'admin' 
-        ? undefined 
-        : or(eq(projects.clientId, user.id), eq(projects.createdBy, user.id))
-    ),
+    where: eq(projects.id, id),
     with: {
       client: true,
       createdBy: true,
+      members: {
+        with: {
+          user: true,
+        },
+      },
       files: {
         where: gt(files.expiresAt, new Date()),
         with: {
@@ -43,6 +45,25 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   if (!project) {
     notFound();
   }
+
+  // Check if user has access to this project
+  const hasAccess = user.role === 'admin' ||
+    project.createdBy.id === user.id ||
+    project.clientId === user.id ||
+    project.members.some(member => member.user.id === user.id);
+
+  if (!hasAccess) {
+    notFound();
+  }
+
+  // Get all users for the members manager (admin only)
+  const allUsers = user.role === 'admin' 
+    ? await db.select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+      }).from(users).where(eq(users.role, 'client'))
+    : [];
 
   return (
     <div className="min-h-screen bg-background">
@@ -135,7 +156,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         </div>
 
         <div className="grid lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-1">
+          <div className="lg:col-span-1 space-y-8">
             <div className="bg-white/50 dark:bg-dark-bg/50 rounded-2xl p-8 shadow-xl backdrop-blur-sm border border-foreground/10">
               <div className="flex items-center mb-6">
                 <div className="w-10 h-10 bg-secondary/10 rounded-lg flex items-center justify-center mr-3">
@@ -147,6 +168,29 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
               </div>
               <FileUpload projectId={project.id} />
             </div>
+
+            {user.role === 'admin' && (
+              <div className="bg-white/50 dark:bg-dark-bg/50 rounded-2xl p-8 shadow-xl backdrop-blur-sm border border-foreground/10">
+                <div className="flex items-center mb-6">
+                  <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center mr-3">
+                    <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    </svg>
+                  </div>
+                  <h3 className="text-lg font-semibold text-foreground">Manage Members</h3>
+                </div>
+                <ProjectMembersManager
+                  projectId={project.id}
+                  members={project.members.map(m => ({
+                    id: m.id,
+                    user: m.user,
+                    addedAt: m.addedAt,
+                  }))}
+                  availableUsers={allUsers}
+                  isAdmin={user.role === 'admin'}
+                />
+              </div>
+            )}
           </div>
 
           <div className="lg:col-span-2">

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { files, projects } from '@/lib/db/schema';
+import { files, projects, projectMembers } from '@/lib/db/schema';
 import { eq, and, or } from 'drizzle-orm';
 import { uploadFileToR2, generateFileKey } from '@/lib/r2';
 import { validateFile, sanitizeFilename } from '@/lib/validation';
@@ -30,16 +30,24 @@ export async function POST(request: NextRequest) {
     }
 
     const project = await db.query.projects.findFirst({
-      where: and(
-        eq(projects.id, projectId),
-        user.role === 'admin' 
-          ? undefined 
-          : or(eq(projects.clientId, user.id), eq(projects.createdBy, user.id))
-      ),
+      where: eq(projects.id, projectId),
+      with: {
+        members: true,
+      },
     });
 
     if (!project) {
       return new NextResponse('Project not found', { status: 404 });
+    }
+
+    // Check if user has access to upload to this project
+    const hasAccess = user.role === 'admin' ||
+      project.clientId === user.id ||
+      project.createdBy === user.id ||
+      project.members.some(member => member.userId === user.id);
+
+    if (!hasAccess) {
+      return new NextResponse('Access denied', { status: 403 });
     }
 
     const fileBuffer = Buffer.from(await file.arrayBuffer());

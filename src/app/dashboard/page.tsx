@@ -1,8 +1,8 @@
 import { getCurrentUser } from '@/lib/auth';
 import { auth } from '@clerk/nextjs/server';
 import { db } from '@/lib/db';
-import { projects, users } from '@/lib/db/schema';
-import { eq, or } from 'drizzle-orm';
+import { projects, users, projectMembers } from '@/lib/db/schema';
+import { eq, or, inArray } from 'drizzle-orm';
 import Link from 'next/link';
 import { UserButton } from '@clerk/nextjs';
 import { redirect } from 'next/navigation';
@@ -28,19 +28,56 @@ export default async function DashboardPage() {
     where: eq(users.role, 'admin'),
   });
 
-  const userProjects = await db.query.projects.findMany({
-    where: user.role === 'admin' 
-      ? undefined 
-      : or(eq(projects.clientId, user.id), eq(projects.createdBy, user.id)),
-    with: {
-      client: true,
-      createdBy: true,
-      files: {
-        where: (files, { gt }) => gt(files.expiresAt, new Date()),
+  // Get projects that the user has access to
+  let userProjects;
+  
+  if (user.role === 'admin') {
+    // Admins can see all projects
+    userProjects = await db.query.projects.findMany({
+      with: {
+        client: true,
+        createdBy: true,
+        members: {
+          with: {
+            user: true,
+          },
+        },
+        files: {
+          where: (files, { gt }) => gt(files.expiresAt, new Date()),
+        },
       },
-    },
-    orderBy: (projects, { desc }) => [desc(projects.createdAt)],
-  });
+      orderBy: (projects, { desc }) => [desc(projects.createdAt)],
+    });
+  } else {
+    // For non-admins, get projects where they are a member or creator
+    const userMemberships = await db.select({ projectId: projectMembers.projectId })
+      .from(projectMembers)
+      .where(eq(projectMembers.userId, user.id));
+    
+    const memberProjectIds = userMemberships.map(m => m.projectId);
+    
+    userProjects = await db.query.projects.findMany({
+      where: memberProjectIds.length > 0 
+        ? or(
+            eq(projects.createdBy, user.id),
+            inArray(projects.id, memberProjectIds)
+          )
+        : eq(projects.createdBy, user.id),
+      with: {
+        client: true,
+        createdBy: true,
+        members: {
+          with: {
+            user: true,
+          },
+        },
+        files: {
+          where: (files, { gt }) => gt(files.expiresAt, new Date()),
+        },
+      },
+      orderBy: (projects, { desc }) => [desc(projects.createdAt)],
+    });
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -118,12 +155,32 @@ export default async function DashboardPage() {
                 </div>
                 
                 <div className="space-y-3 text-foreground/70">
-                  <div className="flex items-center">
-                    <svg className="w-5 h-5 mr-3 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  <div className="flex items-start">
+                    <svg className="w-5 h-5 mr-3 mt-0.5 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                     </svg>
-                    <span className="font-medium">Client:</span>
-                    <span className="ml-2">{project.client.name}</span>
+                    <div className="flex-1">
+                      <span className="font-medium">Members:</span>
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {project.members?.length > 0 ? (
+                          project.members.slice(0, 3).map((member) => (
+                            <span 
+                              key={member.id} 
+                              className="inline-block bg-secondary/10 text-secondary text-xs px-2 py-1 rounded-full"
+                            >
+                              {member.user.name}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-xs text-foreground/50">{project.client.name}</span>
+                        )}
+                        {project.members && project.members.length > 3 && (
+                          <span className="text-xs text-foreground/50">
+                            +{project.members.length - 3} more
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
                   <div className="flex items-center">
                     <svg className="w-5 h-5 mr-3 text-secondary" fill="none" stroke="currentColor" viewBox="0 0 24 24">

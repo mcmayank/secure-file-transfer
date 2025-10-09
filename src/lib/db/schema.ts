@@ -16,10 +16,19 @@ export const users = pgTable('users', {
 export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
-  clientId: uuid('client_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id').notNull().references(() => users.id, { onDelete: 'cascade' }), // Keep for backwards compatibility
   createdBy: uuid('created_by').notNull().references(() => users.id),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// Junction table for many-to-many relationship between projects and users
+export const projectMembers = pgTable('project_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  addedBy: uuid('added_by').notNull().references(() => users.id),
+  addedAt: timestamp('added_at').notNull().defaultNow(),
 });
 
 export const files = pgTable('files', {
@@ -38,6 +47,8 @@ export const usersRelations = relations(users, ({ many }) => ({
   clientProjects: many(projects, { relationName: 'client_projects' }),
   createdProjects: many(projects, { relationName: 'created_projects' }),
   uploadedFiles: many(files),
+  projectMemberships: many(projectMembers),
+  addedMembers: many(projectMembers, { relationName: 'added_members' }),
 }));
 
 export const projectsRelations = relations(projects, ({ one, many }) => ({
@@ -52,6 +63,23 @@ export const projectsRelations = relations(projects, ({ one, many }) => ({
     relationName: 'created_projects',
   }),
   files: many(files),
+  members: many(projectMembers),
+}));
+
+export const projectMembersRelations = relations(projectMembers, ({ one }) => ({
+  project: one(projects, {
+    fields: [projectMembers.projectId],
+    references: [projects.id],
+  }),
+  user: one(users, {
+    fields: [projectMembers.userId],
+    references: [users.id],
+  }),
+  addedBy: one(users, {
+    fields: [projectMembers.addedBy],
+    references: [users.id],
+    relationName: 'added_members',
+  }),
 }));
 
 export const filesRelations = relations(files, ({ one }) => ({
