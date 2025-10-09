@@ -39,9 +39,27 @@ export async function GET(
       return new NextResponse('Access denied', { status: 403 });
     }
 
+    // Get the presigned URL and fetch the file content
     const downloadUrl = await getPresignedDownloadUrl(file.filePath, 300); // 5 minutes
+    
+    // Fetch the file from R2 using the presigned URL
+    const response = await fetch(downloadUrl);
+    
+    if (!response.ok) {
+      throw new Error(`Failed to fetch file from R2: ${response.status}`);
+    }
 
-    return NextResponse.redirect(downloadUrl);
+    const fileData = await response.arrayBuffer();
+    
+    // Return the file with proper headers
+    return new NextResponse(fileData, {
+      status: 200,
+      headers: {
+        'Content-Type': file.mimeType || 'application/octet-stream',
+        'Content-Disposition': `attachment; filename="${file.filename}"`,
+        'Content-Length': fileData.byteLength.toString(),
+      },
+    });
   } catch (error) {
     console.error('Download error:', error);
     return new NextResponse('Internal server error', { status: 500 });
