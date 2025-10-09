@@ -1,7 +1,5 @@
 import { requireAdmin } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { users, projects } from '@/lib/db/schema';
-import { eq } from 'drizzle-orm';
 import Link from 'next/link';
 import { UserButton } from '@clerk/nextjs';
 import CreateClientForm from '@/components/CreateClientForm';

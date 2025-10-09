@@ -26,7 +26,7 @@ export default function UserSetup() {
         </button>
         
         <p className="text-sm text-gray-500 mt-4">
-          Click the button above if this page doesn't refresh automatically.
+          Click the button above if this page doesn&apos;t refresh automatically.
         </p>
       </div>
     </div>

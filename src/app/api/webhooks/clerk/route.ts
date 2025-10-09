@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ success: true });
 }
 
-async function handleUserCreated(userData: any) {
+async function handleUserCreated(userData: Record<string, any>) {
   const email = userData.email_addresses[0]?.email_address;
   const name = `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || email;
 
@@ -55,7 +55,7 @@ async function handleUserCreated(userData: any) {
   });
 }
 
-async function handleUserUpdated(userData: any) {
+async function handleUserUpdated(userData: Record<string, any>) {
   const email = userData.email_addresses[0]?.email_address;
   const name = `${userData.first_name || ''} ${userData.last_name || ''}`.trim() || email;
 
@@ -68,6 +68,6 @@ async function handleUserUpdated(userData: any) {
     .where(eq(users.clerkId, userData.id));
 }
 
-async function handleUserDeleted(userData: any) {
+async function handleUserDeleted(userData: Record<string, any>) {
   await db.delete(users).where(eq(users.clerkId, userData.id));
 }
