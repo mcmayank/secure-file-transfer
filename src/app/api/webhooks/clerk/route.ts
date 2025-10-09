@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   const payload = await req.text();
   const webhook = new Webhook(webhookSecret);
 
-  let event;
+  let event: any;
   try {
     event = webhook.verify(payload, headerPayload);
   } catch (err) {
@@ -30,13 +30,13 @@ export async function POST(req: NextRequest) {
 
   switch (event.type) {
     case 'user.created':
-      await handleUserCreated(event.data);
+      await handleUserCreated(event.data as ClerkUserData);
       break;
     case 'user.updated':
-      await handleUserUpdated(event.data);
+      await handleUserUpdated(event.data as ClerkUserData);
       break;
     case 'user.deleted':
-      await handleUserDeleted(event.data);
+      await handleUserDeleted(event.data as ClerkUserData);
       break;
   }
 
